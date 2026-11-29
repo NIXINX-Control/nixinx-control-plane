@@ -37,3 +37,13 @@ test("accepts both legacy and stateless installation tokens as opaque strings",(
  for(const token of ["","a b","a\r\nb","a\u0000b"])assert.throws(()=>p.parseInstallationToken({...base,token},now));
  assert.throws(()=>p.parseInstallationToken({...base,token:"ghs_5914516_a.b.c",permissions:{contents:"write",metadata:"read"}},now));
 });
+
+ test("corporate rename accepts only the original organization identity",()=>{
+ const ins={id:123,app_id:5914516,target_type:"Organization",suspended_at:null,permissions:{contents:"read",metadata:"read"}};
+ for(const login of ["NIXINX-Control","NIXINX-Corporate"]){
+  assert.equal(p.githubOwner(login.toLowerCase()),login);
+  assert.equal(p.verifyInstallation({...ins,account:{login,id:356734484}},login),123);
+  for(const account of [{login,id:999},{login},{login:"other",id:356734484}])assert.throws(()=>p.verifyInstallation({...ins,account},login),/GITHUB_INSTALLATION_UNVERIFIED/);
+ }
+ assert.throws(()=>p.githubOwner("NIXINX-Corporate-other"));
+ });

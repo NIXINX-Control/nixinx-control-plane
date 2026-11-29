@@ -28,3 +28,13 @@ test("reject duplicates, unrelated app, invented verified state and credential f
 test("request accepts exact provider identifiers, never URL or secret",()=>{
  for(const v of [{...input,repository:"https://example.test/foo"},{...input,repository:"other/repo"},{...input,vercelProjectId:"../../other"},{...input,token:"secret"}])assert.throws(()=>parseProductDiscoveryInput(v));
 });
+
+ test("corporate rename requires immutable organization identity and exact Vercel binding",()=>{
+ for(const org of ["NIXINX-Control","NIXINX-Corporate"]){
+  const i=parseProductDiscoveryInput({...input,repository:org+"/initiatives-portal"});
+  const s={...snapshot,repository:{...snapshot.repository,full_name:i.repository,owner:{id:356734484}},project:{...snapshot.project,link:{...snapshot.project.link,org}}};
+  assert.equal(reconcileProduct(i,s).writes,0);
+  for(const owner of [{id:999},undefined])assert.throws(()=>reconcileProduct(i,{...s,repository:{...s.repository,owner}}),/REPOSITORY_BINDING_UNVERIFIED/);
+  assert.throws(()=>reconcileProduct(i,{...s,project:{...s.project,link:{...s.project.link,org:org==="NIXINX-Control"?"NIXINX-Corporate":"NIXINX-Control"}}}),/VERCEL_GIT_BINDING_UNVERIFIED/);
+ }
+ });
