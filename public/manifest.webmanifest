@@ -5,25 +5,25 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0d1515",
-  "theme_color": "#081210",
+  "background_color": "#F4F7FA",
+  "theme_color": "#19364F",
   "description": "NIXINX tenant and licensing control",
   "lang": "es",
   "icons": [
     {
-      "src": "/icon-192?v=control1",
+      "src": "/icon-192?v=2.1",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon?v=control1",
+      "src": "/icon?v=2.1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-control.svg?v=control1",
+      "src": "/icon-control.svg?v=2.1",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
