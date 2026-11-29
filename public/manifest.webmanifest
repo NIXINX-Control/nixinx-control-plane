@@ -11,19 +11,19 @@
   "lang": "es",
   "icons": [
     {
-      "src": "/icon-192?v=2.1",
+      "src": "/icon-192?v=ctrl-20261129",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon?v=2.1",
+      "src": "/icon?v=ctrl-20261129",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-control.svg?v=2.1",
+      "src": "/icon-control.svg?v=ctrl-20261129",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

@@ -73,11 +73,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* NIXINX shared corporate identity. Presentation only. */
 .brand{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#f6faf9}
-.brand::before{content:"";display:inline-block;width:34px;height:34px;flex:0 0 34px;background:url('/icon-control.svg?v=2.1') center/contain no-repeat}
+.brand::before{content:"";display:inline-block;width:34px;height:34px;flex:0 0 34px;background:url('/icon-control.svg?v=ctrl-20261129') center/contain no-repeat}
 .brand span{color:#83dfc7}
 .login .brand::before{width:48px;height:48px;flex-basis:48px}
 .top .eyebrow{display:flex;align-items:center;gap:7px}
-.top .eyebrow::before{content:"";display:inline-block;width:23px;height:23px;flex:0 0 23px;background:url('/icon-control.svg?v=2.1') center/contain no-repeat}
+.top .eyebrow::before{content:"";display:inline-block;width:23px;height:23px;flex:0 0 23px;background:url('/icon-control.svg?v=ctrl-20261129') center/contain no-repeat}
 .nav{border-top:1px solid #83dfc7}
 .side{border-right:1px solid #41665b}
 .panel{box-shadow:0 3px 12px #00000014}
