@@ -2,7 +2,9 @@
 export const githubAppSlug="nixinx-control-provisioning";
 export const githubAppOwner="NIXINX-Software";
 export const githubAppId=5914516;
-export const githubOwners=["NIXINX-Software","NIXINX-Managed","NIXINX-Business-Transformation","NIXINX-Control"] as const;
+export const githubOwners=["NIXINX-Software","NIXINX-Managed","NIXINX-Business-Transformation","NIXINX-Control","NIXINX-Corporate"] as const;
+// Rename compatibility: both names must resolve to the same immutable organization.
+const corporateOrganizationId=356734484;
 export const githubRootSecret="nixinx-provisioning-github-app-key";
 export type GitHubRoot={appId:number;privateKey:string};
 export function parseGithubRoot(v:unknown):GitHubRoot{
@@ -28,8 +30,9 @@ export function verifyApp(v:unknown){
  if(!b||b.id!==githubAppId||b.slug!==githubAppSlug||b.owner?.login?.toLowerCase()!==githubAppOwner.toLowerCase())throw new Error("GITHUB_APP_IDENTITY_MISMATCH");
 }
 export function verifyInstallation(v:unknown,owner:string){
- const b=v as {id?:number;app_id?:number;target_type?:string;account?:{login?:string};suspended_at?:unknown;permissions?:Record<string,string>}|null;
+ const b=v as {id?:number;app_id?:number;target_type?:string;account?:{login?:string;id?:number};suspended_at?:unknown;permissions?:Record<string,string>}|null;
  if(!b||!Number.isSafeInteger(b.id)||Number(b.id)<=0||b.app_id!==githubAppId||b.target_type!=="Organization"||b.account?.login?.toLowerCase()!==githubOwner(owner).toLowerCase()||b.suspended_at!==null)throw new Error("GITHUB_INSTALLATION_UNVERIFIED");
+ if(["nixinx-control","nixinx-corporate"].includes(githubOwner(owner).toLowerCase())&&b.account?.id!==corporateOrganizationId)throw new Error("GITHUB_INSTALLATION_UNVERIFIED");
  if(!["read","write"].includes(b.permissions?.contents??"")||!["read","write"].includes(b.permissions?.metadata??""))throw new Error("GITHUB_INSTALLATION_READ_PERMISSION_MISSING");
  return b.id!;
 }

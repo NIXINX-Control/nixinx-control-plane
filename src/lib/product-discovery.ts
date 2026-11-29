@@ -7,7 +7,8 @@ const moduleId=/^[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 const repository=/^[A-Za-z0-9][A-Za-z0-9-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const project=/^prj_[A-Za-z0-9]{8,80}$/;
 const sha=/^[a-f0-9]{40}$/;
-const permittedOwners=new Set(["nixinx-software","nixinx-managed","nixinx-business-transformation","nixinx-control"]);
+const permittedOwners=new Set(["nixinx-software","nixinx-managed","nixinx-business-transformation","nixinx-control","nixinx-corporate"]);
+const corporateOrganizationId=356734484;
 export type ProductDiscoveryInput={appId:string;repository:string;vercelProjectId:string};
 export function parseProductDiscoveryInput(input:unknown):ProductDiscoveryInput{
  if(!object(input)||Object.keys(input).some(k=>!["appId","repository","vercelProjectId"].includes(k))||
@@ -49,6 +50,7 @@ export type ProductProviderSnapshot={repository:unknown;branch:unknown;manifest:
 export function reconcileProduct(input:ProductDiscoveryInput,snapshot:ProductProviderSnapshot){
  const repo=snapshot.repository,branch=snapshot.branch,hosting=snapshot.project;
  if(!object(repo)||repo.full_name!==input.repository||repo.private!==true||repo.archived!==false||repo.default_branch!=="main")throw new Error("REPOSITORY_BINDING_UNVERIFIED");
+ if(["nixinx-control","nixinx-corporate"].includes(input.repository.split("/")[0].toLowerCase())&&(!object(repo.owner)||repo.owner.id!==corporateOrganizationId))throw new Error("REPOSITORY_BINDING_UNVERIFIED");
  if(!object(branch)||branch.name!=="main"||!object(branch.commit)||typeof branch.commit.sha!=="string"||!sha.test(branch.commit.sha))throw new Error("REPOSITORY_HEAD_UNVERIFIED");
  const manifest=parseProductManifest(snapshot.manifest,input.appId);
  if(!object(hosting)||hosting.id!==input.vercelProjectId||hosting.accountId!==snapshot.teamId)throw new Error("VERCEL_OWNERSHIP_UNVERIFIED");
