@@ -99,3 +99,28 @@ Prevalece sobre el estado «propuesta/no ratificación» anterior exclusivamente
 6. PI y organización consultan/proyectan estados autorizados; CRMDE puede vincular expediente sin gobernar la ejecución. Reintentos recuperan la operación anterior; fallo de proyección no revierte la identidad ni duplica pago, tenant, licencia o instalación.
 
 Alta administrativa directa Control utiliza la misma autoridad, verificación e idempotencia, sin pasar obligatoriamente por CRM/PI; no bypass de requisitos comerciales aplicables. Preservar IDs/claims históricos hasta plan de transición aprobado. Antes de corte: inventario de escritores/claims, pruebas carrera/replay/aislamiento, vínculo jurídico y autorización, contrato de ack/conciliación, política de retención, diseño de soporte físico, CI/revisión y seguridad. No nuevos endpoints, colecciones, permisos, deployment, Stripe Live, activación Jira/WIF o P03. Ratificación de diseño no equivale a implementación ni autoriza migración/publicación.
+
+## Contrato lógico PI–Control: IDENTITY-GLOBAL-01 / COM-LIFE-07 — 29-nov-2026
+
+Estado: **DISEÑO CANDIDATO, NO MONTADO**. Autoridad y flujo ratificados por el propietario; nombres de operaciones, payload y resultados siguientes son candidatos lógicos, no rutas, colecciones, configuración ni autorización de ejecución. No modificar producción.
+
+### Dos operaciones independientes; misma autoridad
+
+| Operación lógica | Emisor y verificador | Condiciones / resultado |
+|---|---|---|
+| identity.resolve | PI backend autenticado → Control | Contratación formalizada; actor y vínculo jurídico/sede comprobados; creación o reutilización idempotente de identidad autorizada. Devuelve referencia opaca de operación y tenantId/siteId exactos únicamente al solicitante autorizado. No concede licencia. |
+| commercial.submit | PI backend → Control, evolución del outbox existente | Identidad confirmada; operación comercial certificada por PI, evidencia Stripe cuando aplica, política y fecha efectiva, pedido/ítem y alcance tenant/site/app. Control autentica, valida integridad y autoriza técnicamente, sin recobrar ni repetir conciliación financiera. |
+| technical.execute | Control → Provisionador | Solo cuando existe cambio técnico necesario; orden vinculada a solicitud autorizada y PLAN vigente. Evidencia PLAN/APPLY/VERIFY retorna a Control. |
+| status.read | PI / Organización, según autorización | Consulta correlacionada, mínimo dato; CRMDE seguimiento sin autoridad técnica. |
+
+Alta administrativa directa comparte arbitraje de identidad y controles comerciales aplicables. Reserva de nombre opcional, independiente del alta; login/perfil/prospecto nunca crean tenant activo. No exigir CRMDE como salto. Si no hay cambio técnico, Control gobierna licencia directamente según política aprobada.
+
+### Correlación, autenticación y recuperación
+- Identificador de solicitud estable, persistido por PI antes de transmitir; idempotencia vinculada a emisor autenticado, operación, actor/alcance autorizado y digest canónico versionado de payload. No derivar identidad jurídica, siteId ni autorización de email, UID, acrónimo o coincidencia de marca. Separar identidad de cuenta de identidad de empresa.
+- Verificación independiente del workload y de la autorización del actor por operación; no aceptar cabeceras autoafirmadas, permisos CRM, credenciales financieras ni navegador como autoridad. Elegir M2M, custodia, audience, replay y revocación después de inventario/gate; no configurar nada aquí.
+- Control arbitra todos los escritores dentro de una transacción de su autoridad, no mediante read-before-write cruzado; vínculo jurídico ambiguo queda en revisión. Repetición exacta devuelve mismo resultado; mismo ID con otro alcance/digest se rechaza; conflicto no revela al titular. Un resultado perdido se recupera por la misma correlación. Fallo de proyección PI no revierte ni duplica identidad. No cobrar si la identidad requerida no está confirmada y la política exige identidad previa; si ya existe pago, conservarlo y conciliar, jamás recobrar por timeout.
+- Resultados lógicos candidatos: RESOLVED (identidad exacta y autorización), REVIEW_REQUIRED (ambigüedad), CONFLICT (sin datos de terceros), DENIED, RETRY_LATER (sin afirmar ausencia de efecto). ACK durable de recepción no equivale a autorización técnica, APPLY ni licencia activa. Consulta de estado siempre limitada al emisor/actor/alcance; no reintentar automáticamente una ejecución ambigua con ID nuevo.
+- Antes de activar: inventario de escritores PI (perfiles/acrónimos, checkout y outbox) y Control (alta admin, expediente preliminar, registro DNS, instalaciones, licencias, consumidores de entitlement), incluyendo scripts y rutas alternativas. Reutilizar recursos existentes y separar reserva de binding DNS. Plan de transición con un solo árbitro, preservación de IDs legacy, reversión compatible y reconciliación explícita; sin backfill ni cambios de esquema aprobados aquí. Persistencia, retención, permisos e índices requieren evidencia y decisión.
+- Pruebas futuras: carrera PI/PI y PI/admin, replay exacto tras pérdida de respuesta, digest/actor distinto, conflicto HTL/htl sin mutación histórica, proyección PI fallida, acceso cruzado, sitio equivocado, fuente indisponible, pago ya registrado, ACK sin APPLY, licencia sin intervención técnica, orden técnica sin autorización rechazada y fallo parcial recuperable. Pruebas puras no certifican transacciones ni runtime.
+
+Siguiente incremento: inventario verificable de escritores/lectores y reconciliación de identidad histórica; seleccionar persistencia y M2M mínimos solo después de aceptación. Mantener #42/#84 y gates CRM/PI; sin nuevas contrataciones, rutas, migraciones, escrituras, Jira/WIF, Stripe Live o P03.
