@@ -9,3 +9,7 @@ Installation tokens must be treated as opaque strings. GitHub completed the roll
 ## Corporate organization rename compatibility
 
 Planned rename NIXINX-Control to NIXINX-Corporate; both names are temporarily recognized only with original immutable organization ID 356734484, and exact provider identity and repository/hosting bindings remain mandatory. This grants no installation, token, write permission, product registration or automatic migration of persisted bindings. Old-name API paths may fail after rename; reconcile exact repository and Vercel metadata before use. Do not rename until CI, review, deployed compatibility, and owner-side dependency inventory are verified. Keep existing domain, project, credentials and customer resources unchanged. Remove legacy name only after evidence of migration and no stale references.
+
+### Post-rename operational note (2026-11-29)
+
+The organization rename has been performed. Use `NIXINX-Corporate/nixinx-control-plane` for new Git remotes and repository references. The Control product, hosting project and Firebase project retain their existing identities. Vercel Git settings show the renamed repository, and the operator verified both provider identities after the rename. Automated Git deployment after the rename is still to be verified; do not disconnect an otherwise working integration merely because a metadata view still shows the legacy name. Retain temporary compatibility until validation is complete. No change to provider permissions or provisioning operations is authorized by this documentation update.
