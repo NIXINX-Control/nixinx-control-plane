@@ -73,11 +73,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* NIXINX shared corporate identity. Presentation only. */
 .brand{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#f6faf9}
-.brand::before{content:"";display:inline-block;width:34px;height:34px;flex:0 0 34px;background:url('/icon.svg?v=diagonal1') center/contain no-repeat}
+.brand::before{content:"";display:inline-block;width:34px;height:34px;flex:0 0 34px;background:url('/icon-control.svg?v=ctrl-20261129') center/contain no-repeat}
 .brand span{color:#83dfc7}
 .login .brand::before{width:48px;height:48px;flex-basis:48px}
 .top .eyebrow{display:flex;align-items:center;gap:7px}
-.top .eyebrow::before{content:"";display:inline-block;width:23px;height:23px;flex:0 0 23px;background:url('/icon.svg?v=diagonal1') center/contain no-repeat}
+.top .eyebrow::before{content:"";display:inline-block;width:23px;height:23px;flex:0 0 23px;background:url('/icon-control.svg?v=ctrl-20261129') center/contain no-repeat}
 .nav{border-top:1px solid #83dfc7}
 .side{border-right:1px solid #41665b}
 .panel{box-shadow:0 3px 12px #00000014}
@@ -147,3 +147,6 @@ body,.main{background:var(--canvas);color:var(--ink)}
 .commercial-refunds form > .btn,
 .commercial-refunds .refund-preflight > .btn{margin-block-start:8px}
 .commercial-refunds .refund-preflight > .field{margin-block-end:8px}
+
+/* FDV V2.1 corporate steel: presentation only */
+:root{--surface:#fff;--line:#C4D5E5;--muted:#50677D;--accent:#A2B8CD;--focus:#19364F;--canvas:#F4F7FA;--ink:#19364F;--nav-bg:#19364F}.side,.nav{background:#19364F;border-color:#C4D5E5}.side button.selected,.nav button.selected{background:#A2B8CD;color:#19364F}.top{background:linear-gradient(135deg,#A2B8CD,#738DA9);color:#19364F}.top .eyebrow,.eyebrow,.brand,.brand span{color:#19364F}.side .brand,.side .brand span,.side .eyebrow{color:#F4F7FA}.hero{background:#19364F;border-color:#738DA9}.hero .eyebrow{color:#C4D5E5}.btn{background:#19364F;color:#fff}.btn.secondary,.btn.outline{color:#19364F;border-color:#738DA9}.field{color:#19364F}.field input:not([type=checkbox]),.field select,.field textarea{border-color:#738DA9}.field input[type=checkbox]{accent-color:#19364F}.empty{background:#F4F7FA;border-color:#738DA9;color:#50677D}@media(hover:hover){.side button:not(.selected):hover,.nav button:not(.selected):hover{background:#354C66}.btn:not(.secondary):not(.outline):not(:disabled):hover{background:#354C66}.btn.secondary:not(:disabled):hover,.btn.outline:not(:disabled):hover{background:#E2EAF2}}
