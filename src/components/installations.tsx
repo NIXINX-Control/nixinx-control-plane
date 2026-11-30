@@ -9,7 +9,7 @@ export default function Installations({user,tenants}:{user:User;tenants:Tenant[]
  const [items,setItems]=useState<Installation[]>([]);
  const [production,setProduction]=useState(false);
  const [tenantId,setTenantId]=useState("");
- const [hostname,setHostname]=useState("nelcy-preview.corporate.nixinx.app");
+ const [hostname,setHostname]=useState("");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -51,7 +51,7 @@ export default function Installations({user,tenants}:{user:User;tenants:Tenant[]
  const revealDisable=useCallback((element:HTMLDivElement|null)=>{if(element)element.scrollIntoView({block:"start",behavior:"instant"});},[]);
  return <section className="panel">
   <h3 className="subheading">Instalaciones de Corporate</h3>
-  <p className="caption">{production?"El superadministrador registra el dominio y cliente configurados para producción. La licencia se gestiona por separado.":"Control verifica el dominio y la configuración Firebase del piloto Preview."}</p>
+  <p className="caption">{production?"El superadministrador registra el dominio y cliente configurados para producción. La licencia se gestiona por separado.":"Registro de instalaciones disponible exclusivamente en producción."}</p>
   {error&&<p className="error" role="alert">{error}</p>}
   {notice&&<p className="notice" role="status">{notice}</p>}
   <div className="fields">
@@ -59,7 +59,7 @@ export default function Installations({user,tenants}:{user:User;tenants:Tenant[]
    <label className="field">Hostname exacto
     <input value={hostname} onChange={e=>setHostname(e.target.value)} disabled={busy||production}/>
    </label>
-   <div className="row full"><button className="btn" disabled={busy||!tenantId} onClick={()=>void verify()}>{busy?"Verificando…":production?"Registrar instalación":"Verificar e instalar"}</button>
+   <div className="row full"><button className="btn" disabled={busy||!tenantId||!production} onClick={()=>void verify()}>{busy?"Verificando…":"Registrar instalación"}</button>
     <button className="btn secondary" disabled={busy} onClick={()=>void refresh()}>Actualizar</button>
    </div>
   </div>
@@ -71,7 +71,7 @@ export default function Installations({user,tenants}:{user:User;tenants:Tenant[]
      <div className="caption">Estado: {i.status} · Verificación: {i.verified?"Confirmada":"Pendiente"}</div>
      {i.firebaseProjectId&&<div className="caption">Firebase: {i.firebaseProjectId} · Organización: {i.orgId||i.sandboxOrgId}</div>}
     </div>
-    <button className="btn outline tiny" disabled={busy||i.status==="disabled"} onClick={()=>{setDisable(i.hostname);setReason("");setError("");}}>Deshabilitar</button>
+    <button className="btn outline tiny" disabled={busy||!production||i.environment!=="production"||i.status==="disabled"} onClick={()=>{setDisable(i.hostname);setReason("");setError("");}}>Deshabilitar</button>
    </div>)}
   {disable&&<div className="panel" ref={revealDisable} role="dialog" aria-label="Deshabilitar instalación">
    <h3 className="subheading">Deshabilitar {disable}</h3>
