@@ -23,6 +23,10 @@ test("retired Control federation and legacy project cannot be referenced by acti
 test("active files do not import deleted sandbox modules",()=>{
  for(const path of fs.readdirSync(new URL("../src",import.meta.url),{recursive:true})){
  if(!/\.(ts|tsx)$/.test(path))continue;
- assert.doesNotMatch(read("src/"+path),/nixinx-control-sbx-26|1080730147334|keyless-google-credential|corporate-preview-lease|corporate-lease-contract/,"src/"+path);
+ const source=read("src/"+path);
+ // An exact reject-only binding guard is not a dependency. Preserve it.
+ const guard='if(b.projectId==="nixinx-control"||b.projectNumber==="426004498210"||b.projectId==="nixinx-control-sbx-26")throw Error("GOOGLE_CONTROL_PROJECT_FORBIDDEN");';
+ if(path==="lib/client-google-binding.ts")assert.ok(source.includes(guard));
+ assert.doesNotMatch(path==="lib/client-google-binding.ts"?source.replace(guard,""):source,/nixinx-control-sbx-26|1080730147334|keyless-google-credential|corporate-preview-lease|corporate-lease-contract/,"src/"+path);
  }
 });

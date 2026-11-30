@@ -12,7 +12,11 @@ export const adminApp=getApps()[0]??initializeApp(
   credential:cert({projectId:process.env.FIREBASE_PROJECT_ID,clientEmail:process.env.FIREBASE_CLIENT_EMAIL,privateKey:process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g,"\n")})
  }:{credential:applicationDefault()}
 );
-export const db=getFirestore(adminApp);
+// Firestore accepts only ADC or certificate credentials. Do not initialize it
+// in isolated builds; every attempted DB operation fails before network I/O.
+export const db:ReturnType<typeof getFirestore>=isolatedBuild
+ ?new Proxy({} as ReturnType<typeof getFirestore>,{get(){throw new Error("CONTROL_NON_PRODUCTION_DISABLED")}})
+ :getFirestore(adminApp);
 export {FieldValue,Timestamp};
 export class ApiError extends Error {constructor(public status:number,message:string){super(message)}}
 export async function staffIdentity(req:NextRequest):Promise<{uid:string;role:NixinxStaffRole;canEditPrice:boolean}>{
