@@ -4,10 +4,11 @@ import {getFirestore,Timestamp,FieldValue} from "firebase-admin/firestore";
 import {adminApp,db} from "@/lib/server";
 import {accessDecision,suspensionEffective,tenantTimeZone,type License} from "@/lib/lifecycle";
 import {installationAuthorized,parseServiceRequest,supportReference,verifyServiceToken} from "@/lib/service-entitlement";
+import {corporateDecisionVersion,shouldApplyCorporateDecision} from "@/lib/corporate-decision-version";
 
 export async function handleProductionEntitlement(req:NextRequest, mode:"mirror"|"decision"="mirror"){
  const referenceCode=supportReference();
- const reply=(allowed:boolean,status=200)=>Response.json({allowed,referenceCode},{
+ const reply=(allowed:boolean,status=200,decisionVersion?:string)=>Response.json({allowed,referenceCode,...(decisionVersion?{decisionVersion}:{})},{
   status,headers:{"Cache-Control":"no-store"}
  });
  if(process.env.VERCEL_ENV!=="production")return reply(false,503);
@@ -25,18 +26,19 @@ export async function handleProductionEntitlement(req:NextRequest, mode:"mirror"
    request.hostname!==process.env.NIXINX_CONTROL_CORPORATE_PRODUCTION_HOSTNAME)
   return reply(false,403);
  try{
-  const [installation,tenant,app,license]=await db.getAll(
+  const [installation,tenant,app,license]=await db.runTransaction(tx=>tx.getAll(
    db.collection("appInstallations").doc(request.hostname),
    db.collection("tenants").doc(request.tenantId),
    db.collection("apps").doc(request.appId),
    db.collection("licenses").doc(request.tenantId+"_"+request.appId)
-  );
+  ),{readOnly:true});
   const binding=installation.data();
   if(binding?.tenantId!==request.tenantId||binding?.hostname!==request.hostname||
      binding?.appId!==request.appId||binding?.environment!=="production"||
      binding?.firebaseProjectId!==projectId||binding?.orgId!==orgId)
    return reply(false,403);
   const now=new Date();
+  const decisionVersion=corporateDecisionVersion(license.readTime);
   const record=license.data();
   const cutoff=Math.min(...[tenant.data()?.servicesSuspensionAt,record?.suspensionAt]
    .filter((value):value is string=>typeof value==="string").map(value=>Date.parse(value)).filter(Number.isFinite));
@@ -48,18 +50,29 @@ export async function handleProductionEntitlement(req:NextRequest, mode:"mirror"
   if(mode==="decision")return Response.json({
    allowed,referenceCode,hostname:request.hostname,tenantId:request.tenantId,
    appId:request.appId,environment:"production",firebaseProjectId:projectId,orgId,
-   expiresAt:new Date(expiresAt).toISOString()
+   expiresAt:new Date(expiresAt).toISOString(),decisionVersion
   },{headers:{"Cache-Control":"no-store"}});
   const credential=adminApp.options.credential;
   if(!credential)return reply(false,503);
   const name="corporate-production-"+projectId;
   const customerApp=getApps().find(app=>app.name===name)??initializeApp({credential,projectId},name);
-  await getFirestore(customerApp).doc("organizations/"+orgId+"/nixinxControl/access").set({
-   active:allowed,appId:request.appId,environment:"production",
-   expiresAt:Timestamp.fromMillis(expiresAt),
-   updatedAt:FieldValue.serverTimestamp()
+  const customerDb=getFirestore(customerApp);
+  const ref=customerDb.doc("organizations/"+orgId+"/nixinxControl/access");
+  const applied=await customerDb.runTransaction(async tx=>{
+   const current=(await tx.get(ref)).data();
+   if(!shouldApplyCorporateDecision(current,{active:allowed,decisionVersion})){
+    const expiry=current?.expiresAt;
+    return {allowed:current?.active===true&&current.appId===request.appId&&
+     current.environment==="production"&&expiry instanceof Timestamp&&expiry.toMillis()>Date.now(),
+     decisionVersion:current?.decisionVersion as string};
+   }
+   tx.set(ref,{
+    active:allowed,appId:request.appId,environment:"production",decisionVersion,
+    expiresAt:Timestamp.fromMillis(expiresAt),updatedAt:FieldValue.serverTimestamp()
+   });
+   return {allowed,decisionVersion};
   });
-  return reply(allowed);
+  return reply(applied.allowed,200,applied.decisionVersion);
  }catch{
   console.error("corporate_production_entitlement_unavailable",{referenceCode});
   return reply(false,503);
