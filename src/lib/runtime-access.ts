@@ -45,7 +45,9 @@ function permits(input:RuntimeRequest,r:Inputs,at:Date):boolean{
    !["active","trial","grace"].includes(String(l.status))||
    !Array.isArray(l.modules)||l.modules.some(x=>typeof x!=="string")||
    !Number.isInteger(l.graceDays)||Number(l.graceDays)<0||Number(l.graceDays)>90||
-   (l.validUntil!==null&&(typeof l.validUntil!=="string"||!Number.isFinite(Date.parse(l.validUntil)))))
+   (l.validUntil!==null&&(typeof l.validUntil!=="string"||!Number.isFinite(Date.parse(l.validUntil))))||
+   (l.overrideUntil!==undefined&&l.overrideUntil!==null&&
+     (typeof l.overrideUntil!=="string"||!Number.isFinite(Date.parse(l.overrideUntil)))))
    return false;
  if(input.moduleId&&(!m||m.appId!==s.appId||m.moduleId!==input.moduleId||m.status!=="active"||m.verified!==true))
    return false;

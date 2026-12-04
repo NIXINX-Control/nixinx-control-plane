@@ -7,7 +7,8 @@ function load(path,dependencies={}){
  const out=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
  const e={};Function("require","exports",out.outputText)(name=>{if(name==="node:crypto")return {randomBytes:()=>Buffer.alloc(5,1)};if(!(name in dependencies))throw Error(name);return dependencies[name];},e);return e;
 }
-const {parseRuntimeRequest,workloadMatches,evaluateRuntimeAccess,timestampVersion}=load("lib/runtime-access.ts",{"./lifecycle":load("lib/lifecycle.ts")});
+const lifecycle=load("lib/lifecycle.ts");
+const {parseRuntimeRequest,workloadMatches,evaluateRuntimeAccess,timestampVersion}=load("lib/runtime-access.ts",{"./lifecycle":lifecycle});
 const now=Date.parse("2026-12-04T14:00:00Z");
 const scope={installationId:"inst-norte",tenantId:"NORTE",appId:"blueprint",environment:"production",hostname:"norte.blueprint.nixinx.app"};
 function fixture(s=scope){
@@ -45,6 +46,36 @@ test("lease is bounded at scheduled suspension and grace/expiry",()=>{
  delete r.license.suspensionAt;r.license.validUntil=new Date(now+500).toISOString();assert.equal(decide(r).expiresAtMs,now+501);
  r.license.status="terminated";assert.equal(decide(r).expiresAtMs,now);
  assert.equal(timestampVersion({seconds:10,nanoseconds:123456000}),10123456);
+});
+test("malformed override dates fail closed without coercing policy values",()=>{
+ for(const overrideUntil of [2099,0,true,{},["2099-01-01T00:00:00.000Z"],"","not-a-date"]){
+  for(const validUntil of [new Date(now-1).toISOString(),new Date(now+60_000).toISOString(),null]){
+   const r=fixture();Object.assign(r.license,{validUntil,overrideUntil});
+   const decision=decide(r);
+   assert.equal(decision.allowed,false,JSON.stringify({validUntil,overrideUntil}));
+   assert.equal(decision.expiresAtMs,now);
+  }
+ }
+});
+test("a valid string override preserves lifecycle access and inclusive expiry",()=>{
+ const r=fixture();r.license.validUntil=new Date(now-1).toISOString();
+ r.license.overrideUntil=new Date(now+1234).toISOString();
+ assert.equal(lifecycle.accessDecision(r.license,new Date(now),"hello",r.tenant.timeZone).allowed,true);
+ assert.equal(decide(r).allowed,true);
+ assert.equal(decide(r).expiresAtMs,now+1235);
+ assert.equal(lifecycle.accessDecision(r.license,new Date(now+1235),"hello",r.tenant.timeZone).allowed,false);
+ r.license.overrideUntil=new Date(now-1).toISOString();
+ assert.equal(decide(r).allowed,false);
+});
+test("absent and null overrides preserve valid, indefinite and expired licenses",()=>{
+ for(const {validUntil,allowed} of [{validUntil:null,allowed:true},{validUntil:new Date(now+60_000).toISOString(),allowed:true},{validUntil:new Date(now-1).toISOString(),allowed:false}]){
+  for(const present of [false,true]){
+   const r=fixture();r.license.validUntil=validUntil;
+   if(present)r.license.overrideUntil=null;
+   assert.equal(lifecycle.accessDecision(r.license,new Date(now),"hello",r.tenant.timeZone).allowed,allowed);
+   assert.equal(decide(r).allowed,allowed);
+  }
+ }
 });
 test("runtime decision contains no customer technical data",()=>{
  const r=fixture();r.installation.firebaseProjectId="do-not-return";const d=decide(r);assert.deepEqual(Object.keys(d).sort(),["allowed","decisionVersion","expiresAtMs","issuedAtMs","referenceCode","schemaVersion","scope"]);assert.deepEqual(d.scope,scope);
