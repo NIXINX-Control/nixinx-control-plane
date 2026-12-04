@@ -13,7 +13,7 @@ export type RuntimeProductObservation={
 export type RuntimeInstallationSnapshot={
  tenant:RuntimeRecord|undefined;app:RuntimeRecord|undefined;installation:RuntimeRecord|undefined;
  workload:RuntimeRecord|undefined;reservation:RuntimeRecord|undefined;modules:RuntimeEntry[];
- installationMatches:RuntimeEntry[];projectApps:RuntimeEntry[];projectWorkloads:RuntimeEntry[];
+ installationMatches:RuntimeEntry[];existingAppInstallations:RuntimeEntry[];projectApps:RuntimeEntry[];projectWorkloads:RuntimeEntry[];
 };
 export function runtimeObject(value:unknown):value is RuntimeRecord{
  return Boolean(value&&typeof value==="object"&&!Array.isArray(value));
@@ -81,7 +81,10 @@ export function prepareRuntimeInstallation(scope:RuntimeScope,observation:Runtim
  if(s.workload&&(!runtimeMarker(s.workload)||s.workload.appId!==scope.appId||s.workload.environment!=="production"||
   s.workload.projectId!==product.vercelProjectId||s.workload.projectName!==product.projectName))add("WORKLOAD_BINDING_CONFLICT");
  if(s.workload&&s.workload.enabled!==true)add("WORKLOAD_DISABLED");
- if(s.installation&&!s.workload)add("INCOMPLETE_REGISTRATION_REQUIRES_RECONCILIATION");
+ // Workload and first installation are created atomically. Any existing installation
+ // of this app without its workload is partial state, including another tenant/ID.
+ // Creating enabled:true here could otherwise unlock that installation's access.
+ if(!s.workload&&(s.installation||!Array.isArray(s.existingAppInstallations)||s.existingAppInstallations.length>0))add("INCOMPLETE_REGISTRATION_REQUIRES_RECONCILIATION");
  const alreadyRegistered=problems.length===0&&Boolean(s.installation&&s.reservation&&s.workload);
  const mutation={
   installation:s.installation?null:{schemaVersion:1,runtimeProtocol:RUNTIME_PROTOCOL,...scope,status:"draft",verified:false,dataAuthorizationVerified:false,accessMode:"individual",release:{sourceCommit:release.sourceCommit,deploymentId:release.deploymentId}},

@@ -30,7 +30,7 @@ function fakeDb(seed){
  const makeRef=(collection,id)=>({id,path:collection+"/"+id,get:async()=>{events.reads++;return snapshot({id,path:collection+"/"+id});}});
  const collection=name=>({
   doc:id=>makeRef(name,id??"audit_"+(++automatic)),
-  where(field,operator,value){assert.equal(operator,"==");return {limit(count){assert.equal(count,2);return {collection:name,field,value,count};}};},
+  where(field,operator,value){assert.equal(operator,"==");return {limit(count){assert.equal(count,name==="appInstallations"&&field==="appId"?1:2);return {collection:name,field,value,count};}};},
  });
  const db={collection,async runTransaction(fn,options){
   const previous=tail;let releaseLock;tail=new Promise(resolve=>{releaseLock=resolve;});await previous;
@@ -38,7 +38,7 @@ function fakeDb(seed){
   const read=target=>{
    events.reads++;
    if(target.path)return snapshot(target);
-   assert.equal(target.count,2);events.queries.push({collection:target.collection,field:target.field,limit:target.count});
+   assert.equal(target.count,target.collection==="appInstallations"&&target.field==="appId"?1:2);events.queries.push({collection:target.collection,field:target.field,limit:target.count});
    const docs=[...values].filter(([key,value])=>key.split("/")[0]===target.collection&&target.field.split(".").reduce((x,k)=>x?.[k],value)===target.value)
     .slice(0,target.count).map(([key])=>snapshot({id:key.split("/")[1],path:key}));
    return {docs};
@@ -126,7 +126,7 @@ test("PLAN is read-only; APPLY atomically registers inactive metadata and repeat
  Object.assign(installation,{status:"active",verified:true,dataAuthorizationVerified:true});
  const existing=clone([...f.values]);const repeat=await f.apply(request(body));
  assert.equal(repeat.value.status,"ALREADY_REGISTERED");assert.equal(repeat.value.writes,0);assert.equal(f.events.writes.length,4);assert.deepEqual([...f.values],existing);
- assert.ok(f.events.queries.every(query=>query.limit===2));
+ assert.ok(f.events.queries.every(query=>query.limit===(query.collection==="appInstallations"&&query.field==="appId"?1:2)));
 }));
 test("changed provider release or concurrent policy invalidates the digest without writes",()=>production(async()=>{
  for(const mutate of [
@@ -187,4 +187,50 @@ test("independent readback detects a later policy change without claiming rollba
  const result=await f.apply(request({scope,confirmationDigest:plan.value.confirmationDigest}));
  assert.equal(result.status,409);assert.match(result.error,/readback changed/);assert.equal(f.events.writes.length,4);
  assert.ok(f.values.has("appInstallations/"+scope.hostname));assert.equal((await f.plan(request({scope}))).value.canApply,false);
+}));
+test("registering Norte cannot enable accepted Sur with a different installation ID and no workload",()=>production(async()=>{
+ const sur={...scope,installationId:"pilot-sur-blueprint",tenantId:"sur",hostname:"sur.blueprint.nixinx.app"};
+ const accepted={schemaVersion:1,runtimeProtocol:"nixinx-runtime-v1",...sur,status:"active",verified:true,
+  dataAuthorizationVerified:true,accessMode:"individual",release:{sourceCommit:release.sourceCommit,deploymentId:release.deploymentId}};
+ const seed={...initial(),["appInstallations/"+sur.hostname]:accepted,
+  "licenses/sur_blueprint":{tenantId:"sur",appId:"blueprint",status:"active",validUntil:null,graceDays:0,modules:["hello"]},
+  "appModules/blueprint.hello":{appId:"blueprint",moduleId:"hello",name:"Hello",status:"active",verified:true}};
+ for(const insertedAfterPlan of [false,true]){
+  const f=harness(insertedAfterPlan?initial():seed);
+  const access=f.load("src/lib/runtime-access"),claims={owner_id:"team-fixture",project_id:product.vercelProjectId,
+   sub:"owner:nixinx-projects:project:blueprint:environment:production"};
+  const plan=await f.plan(request({scope}));
+  assert.equal(plan.value.canApply,insertedAfterPlan);
+  if(insertedAfterPlan)for(const [key,value] of Object.entries(seed))f.values.set(key,clone(value));
+  const records={installation:f.values.get("appInstallations/"+sur.hostname),tenant:f.values.get("tenants/sur"),app:f.values.get("apps/blueprint"),
+   license:f.values.get("licenses/sur_blueprint"),module:f.values.get("appModules/blueprint.hello")};
+  // Sur already satisfies every installation/license gate. Its absent workload
+  // is the only denial, so creating one for Norte would create a real grant.
+  assert.equal(access.evaluateRuntimeAccess({scope:sur,moduleId:"hello"},records,Date.now(),1).allowed,true);
+  const workloadPermitted=()=>access.workloadMatches("blueprint",f.values.get("runtimeWorkloads/blueprint"),claims,"nixinx-projects","team-fixture");
+  assert.equal(workloadPermitted(),false);
+  const before=clone([...f.values]);
+  const result=await f.apply(request({scope,confirmationDigest:plan.value.confirmationDigest}));
+  assert.equal(result.status,409);assert.match(result.error,/INCOMPLETE_REGISTRATION_REQUIRES_RECONCILIATION/);
+  assert.equal(f.events.writes.length,0);assert.deepEqual([...f.values],before);
+  assert.equal(workloadPermitted(),false);assert.ok(!f.values.has("appInstallations/"+scope.hostname));
+  assert.ok(f.events.queries.some(query=>query.collection==="appInstallations"&&query.field==="appId"&&query.limit===1));
+ }
+}));
+test("a normally registered product still accepts a second independent installation without recreating its workload",()=>production(async()=>{
+ const f=harness(),northPlan=await f.plan(request({scope}));
+ assert.equal((await f.apply(request({scope,confirmationDigest:northPlan.value.confirmationDigest}))).status,200);
+ const workload=clone(f.values.get("runtimeWorkloads/blueprint"));
+ const sur={...scope,installationId:"pilot-sur-blueprint",tenantId:"sur",hostname:"sur.blueprint.nixinx.app"};
+ const queriesBefore=f.events.queries.filter(query=>query.collection==="appInstallations"&&query.field==="appId").length;
+ const southPlan=await f.plan(request({scope:sur}));assert.equal(southPlan.value.canApply,true);
+ const applied=await f.apply(request({scope:sur,confirmationDigest:southPlan.value.confirmationDigest}));
+ assert.equal(applied.status,200);assert.equal(applied.value.writes,3);
+ assert.deepEqual(f.values.get("runtimeWorkloads/blueprint"),workload);
+ assert.equal(f.events.queries.filter(query=>query.collection==="appInstallations"&&query.field==="appId").length,queriesBefore);
+ for(const s of [scope,sur]){
+  const installation=f.values.get("appInstallations/"+s.hostname);
+  assert.equal(installation.tenantId,s.tenantId);assert.equal(installation.status,"draft");
+  assert.equal(installation.verified,false);assert.equal(installation.dataAuthorizationVerified,false);
+ }
 }));

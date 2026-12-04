@@ -22,7 +22,7 @@ const observation={product:{appId:"blueprint",name:"Blueprint",repository:"NIXIN
   requirements:{schemaVersion:1,hosting:"vercel-shared",accessModes:["individual"],dataPlane:["firebase-auth","firestore"]}}};
 function fixture(){return {tenant:{status:"active"},app:{status:"active",provisioning:{repository:observation.product.repository,vercelProjectId:observation.product.vercelProjectId}},
  installation:undefined,workload:undefined,reservation:undefined,modules:[{id:"blueprint.hello",data:{appId:"blueprint",moduleId:"hello",name:"Hello",status:"draft",verified:false}}],
- installationMatches:[],projectApps:[{id:"blueprint",data:{}}],projectWorkloads:[]};}
+ installationMatches:[],existingAppInstallations:[],projectApps:[{id:"blueprint",data:{}}],projectWorkloads:[]};}
 function registered(){const s=fixture(),p=prepare(scope,observation,s);Object.assign(s,p.mutation);s.installationMatches=[{id:scope.hostname,data:s.installation}];s.projectWorkloads=[{id:scope.appId,data:s.workload}];return s;}
 
 test("registration input accepts only the exact governance scope and bounded confirmation digest",()=>{
@@ -75,4 +75,17 @@ test("confirmation is deterministic for the observed snapshot and changes with p
  const s=fixture(),p=prepare(scope,observation,s);assert.equal(p.confirmationDigest,prepare(scope,structuredClone(observation),structuredClone(s)).confirmationDigest);
  s.tenant.updatedAt="new-generation";assert.notEqual(p.confirmationDigest,prepare(scope,observation,s).confirmationDigest);
  const o=structuredClone(observation);o.release.sourceCommit="b".repeat(40);assert.notEqual(p.confirmationDigest,prepare(scope,o,fixture()).confirmationDigest);
+});
+test("missing workload requires reconciliation for another installation of the same app, even with a different ID",()=>{
+ for(const status of ["draft","active","disabled"]){
+  const s=fixture();
+  s.existingAppInstallations=[{id:"sur.blueprint.nixinx.app",data:{...scope,installationId:"pilot-sur-blueprint",tenantId:"sur",hostname:"sur.blueprint.nixinx.app",status}}];
+  const before=JSON.stringify(s),p=prepare(scope,observation,s);
+  assert.equal(p.canApply,false);assert.equal(p.alreadyRegistered,false);
+  assert.ok(p.problems.includes("INCOMPLETE_REGISTRATION_REQUIRES_RECONCILIATION"));
+  assert.equal(JSON.stringify(s),before,"partial records must not be repaired or disabled");
+ }
+ const missingSnapshot=fixture();delete missingSnapshot.existingAppInstallations;
+ const blocked=prepare(scope,observation,missingSnapshot);
+ assert.equal(blocked.canApply,false);assert.ok(blocked.problems.includes("INCOMPLETE_REGISTRATION_REQUIRES_RECONCILIATION"));
 });
