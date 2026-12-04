@@ -1,0 +1,11 @@
+# Runtime decision V1 — candidate, not deployed
+
+FDV: NIXINX_IMPLEMENTATION_FIVE_FRONTS_20261202, B02–B07. This additive route does not alter Corporate, Initiatives or Supply, existing license transitions, data, IAM, or provider credentials. It does not write to tenant databases or call tenant-specific URLs.
+
+POST /api/internal/runtime/decision. Authentication: team-issued Vercel OIDC token (production workload); authorization: runtimeWorkloads/{appId}, approved by NIXINX staff through an authorized provisioning procedure, with appId, enabled:true, environment:"production", projectId, projectName. No fallback to legacy apps. Only registered *.APP.nixinx.app hosts are supported in v1; Sites require their own compatible host policy.
+
+Body: {scope:{installationId,tenantId,appId,environment:"production",hostname},moduleId?:string}. All identifiers exact. appInstallations/{hostname} must include the same installationId, tenantId, appId, environment, active, verified, individual access and dataAuthorizationVerified. Existing license and module catalog records determine decisions; the same read-only snapshot evaluates tenant, app, installation and license. 200 returns schemaVersion:1, scope, allowed, issuedAtMs, expiresAtMs (max 30 seconds, shortened at scheduled stop), decisionVersion (latest relevant document update timestamp in microseconds), referenceCode. Errors fail closed. No Firebase configuration is returned. No actual workload approvals or installations created by this PR.
+
+A short lease is not an instantaneous revocation guarantee. Polling or a real event transport must observe denial, latch the document, and revalidate every protected operation. A consumer should treat a changed base policy generation as a reason to reauthorize by reload, including a pause/resume missed between checks. Production acceptance must measure latency, cost, concurrency, expiry, policy changes and direct API denial. Keep licensed module decisions distinct from base app access. No business data write protocol or writer mirror is supplied by this endpoint.
+
+Before release: review exact SHA, CI, test isolated Norte/Sur records, verify product workload, compare existing live aliases and preserve rollback. Existing production routes stay unchanged.
