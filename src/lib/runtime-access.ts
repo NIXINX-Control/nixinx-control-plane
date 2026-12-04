@@ -42,7 +42,7 @@ function permits(input:RuntimeRequest,r:Inputs,at:Date):boolean{
    t.status!=="active"||a.status!=="active"||t.servicesTerminatedAt||
    suspensionEffective(t.servicesSuspensionAt,at)||
    l.tenantId!==s.tenantId||l.appId!==s.appId||
-   !["active","trial","grace"].includes(String(l.status))||
+   typeof l.status!=="string"||!["active","trial","grace"].includes(l.status)||
    !Array.isArray(l.modules)||l.modules.some(x=>typeof x!=="string")||
    !Number.isInteger(l.graceDays)||Number(l.graceDays)<0||Number(l.graceDays)>90||
    (l.validUntil!==null&&(typeof l.validUntil!=="string"||!Number.isFinite(Date.parse(l.validUntil))))||

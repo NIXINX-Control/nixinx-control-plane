@@ -47,6 +47,18 @@ test("lease is bounded at scheduled suspension and grace/expiry",()=>{
  r.license.status="terminated";assert.equal(decide(r).expiresAtMs,now);
  assert.equal(timestampVersion({seconds:10,nanoseconds:123456000}),10123456);
 });
+test("license status rejects malformed values without coercion and preserves valid lifecycle states",()=>{
+ for(const status of [["active"],["trial"],["grace"],[],{},true,false,0,null,undefined,"","ACTIVE","pending","suspended","terminated"]){
+  const r=fixture();r.license.status=status;
+  const decision=decide(r);
+  assert.equal(decision.allowed,false,JSON.stringify({status}));
+  assert.equal(decision.expiresAtMs,now);
+ }
+ for(const status of ["active","trial","grace"]){
+  const r=fixture();r.license.status=status;
+  assert.equal(decide(r).allowed,true,status);
+ }
+});
 test("malformed override dates fail closed without coercing policy values",()=>{
  for(const overrideUntil of [2099,0,true,{},["2099-01-01T00:00:00.000Z"],"","not-a-date"]){
   for(const validUntil of [new Date(now-1).toISOString(),new Date(now+60_000).toISOString(),null]){
