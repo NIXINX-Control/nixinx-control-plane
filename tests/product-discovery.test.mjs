@@ -22,6 +22,14 @@ test("legacy v1 manifest parses but requirements remain missing",()=>{
  assert.equal(parseProductManifest(legacy,"initiatives").requirements,null);
  assert.equal(reconcileProduct(input,{...snapshot,manifest:legacy}).steps[1].action,"VERIFY");
 });
+test("generic runtime participation requires an exact explicit manifest contract",()=>{
+ const contract={schemaVersion:1,protocol:"nixinx-runtime-v1",registration:"governance-only"};
+ assert.equal(parseProductManifest(manifest,"initiatives").runtimeContract,undefined);
+ assert.deepEqual(parseProductManifest({...manifest,runtimeContract:contract},"initiatives").runtimeContract,contract);
+ for(const runtimeContract of [null,[],{},"nixinx-runtime-v1",{...contract,schemaVersion:2},{...contract,protocol:"legacy"},{...contract,registration:"customer-config-in-control"},{...contract,verified:true}]){
+  assert.throws(()=>parseProductManifest({...manifest,runtimeContract},"initiatives"),/INVALID_RUNTIME_CONTRACT/);
+ }
+});
 test("reject duplicates, unrelated app, invented verified state and credential field",()=>{
  for(const m of [{...manifest,applicationId:"supply"},{...manifest,modules:[manifest.modules[0],manifest.modules[0]]},{...manifest,requirements:{...requirements,runtimeBinding:"ready"}},{...manifest,requirements:{...requirements,privateKey:"secret"}},{...manifest,requirements:{...requirements,conditionalResources:["stripe"]}}])assert.throws(()=>parseProductManifest(m,"initiatives"));
 });

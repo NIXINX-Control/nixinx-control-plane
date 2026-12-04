@@ -26,7 +26,7 @@ export default function Installations({user,tenants}:{user:User;tenants:Tenant[]
   return data;
  }
  async function refresh(){
-  try{const r=await request("GET");setItems(r.installations||[]);setProduction(r.environment==="production");if(r.environment==="production")setHostname(r.hostname||"")}
+  try{const r=await request("GET");setItems((r.installations||[]).filter((item:Installation)=>item.appId==="corporate"));setProduction(r.environment==="production");if(r.environment==="production")setHostname(r.hostname||"")}
   catch(e){setError(e instanceof Error?e.message:"No se pudieron consultar las instalaciones")}
  }
  useEffect(()=>{void refresh();},[user]);

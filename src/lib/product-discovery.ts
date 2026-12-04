@@ -32,7 +32,17 @@ export function parseProductManifest(value:unknown,appId:string){
    !Array.isArray(value.modules)||value.modules.length>100||!value.modules.every(m=>object(m)&&Object.keys(m).every(k=>k==="id"||k==="name")&&typeof m.id==="string"&&moduleId.test(m.id)&&label(m.name)))throw new Error("INVALID_PRODUCT_MANIFEST");
  const modules=value.modules.map(m=>({id:m.id as string,name:m.name as string}));
  if(new Set(modules.map(m=>m.id)).size!==modules.length)throw new Error("DUPLICATE_MODULE_ID");
- const basic={schemaVersion:1,applicationId:appId,applicationName:value.applicationName,source:value.source,moduleSource:value.moduleSource,modules};
+ // Opt-in identifies products that implement the generic governance contract.
+ // Existing products remain discoverable, but cannot enter the new runtime flow
+ // merely because they also declare Firebase or individual authentication.
+ let runtimeContract:{schemaVersion:1;protocol:"nixinx-runtime-v1";registration:"governance-only"}|undefined;
+ if(value.runtimeContract!==undefined){
+  const c=value.runtimeContract;
+  if(!object(c)||Object.keys(c).length!==3||Object.keys(c).some(k=>!["schemaVersion","protocol","registration"].includes(k))||
+    c.schemaVersion!==1||c.protocol!=="nixinx-runtime-v1"||c.registration!=="governance-only")throw new Error("INVALID_RUNTIME_CONTRACT");
+  runtimeContract={schemaVersion:1,protocol:"nixinx-runtime-v1",registration:"governance-only"};
+ }
+ const basic={schemaVersion:1,applicationId:appId,applicationName:value.applicationName,source:value.source,moduleSource:value.moduleSource,modules,...(runtimeContract?{runtimeContract}:{})};
  if(value.requirements===undefined)return {...basic,requirements:null};
  const r=value.requirements;
  if(!object(r)||Object.keys(r).some(k=>!["schemaVersion","hosting","dataPlane","firebaseWebConfigKeys","firestoreCollections","accessModes","rulesSource","runtimeBinding","dataAuthorization","conditionalResources","notEvidencedResources"].includes(k))||
