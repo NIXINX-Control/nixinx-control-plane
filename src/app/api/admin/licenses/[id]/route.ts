@@ -2,6 +2,7 @@ import {NextRequest} from "next/server";
 import {adminUser,db,ok,fail,identifier,str,ApiError} from "@/lib/server";
 import {permittedTransition,localDayBoundary,suspensionEffective,tenantTimeZone,Lifecycle} from "@/lib/lifecycle";
 import {appModuleDocId,normalizeSelectedModules,validateSelectedModules} from "@/lib/catalog";
+import {propagateCorporatePause} from "@/lib/corporate-license-propagation";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -43,8 +44,9 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{id:string}
       catch{throw new ApiError(400,"Invalid, repeated or unknown module IDs");}
     }
     const ref=db.collection("licenses").doc(id);
+    const auditRef=db.collection("audit").doc();
     const at=new Date().toISOString();
-    await db.runTransaction(async tx=>{
+    const updatedLicense=await db.runTransaction(async tx=>{
       const snap=await tx.get(ref);
       if(!snap.exists)throw new ApiError(404,"License missing");
       const previous=snap.data()!;
@@ -78,12 +80,23 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{id:string}
         }
       }
       tx.update(ref,{...changes,updatedAt:at});
-      tx.create(db.collection("audit").doc(),{
+      tx.create(auditRef,{
         actor,action:pauseNow?"LICENSE_PAUSED_IMMEDIATELY":resumeNow?"LICENSE_RESUMED_IMMEDIATELY":hasTransition?"LICENSE_TRANSITION":"UPDATE_LICENSE_TERMS",target:id,
         previousStatus:previous.status,nextStatus:pauseNow?"suspended":resumeNow?"active":body.status??previous.status,effectiveAt:changes.suspensionAt??at,
-        changedFields:Object.keys(changes),reason,at
+        changedFields:Object.keys(changes),reason,at,
+        ...(pauseNow&&previous.appId==="corporate"?{propagation:{status:"pending"}}:{})
       });
+      return {id,tenantId:previous.tenantId as string,appId:previous.appId as string};
     });
+    if(pauseNow&&updatedLicense.appId==="corporate"){
+      const propagation=await propagateCorporatePause(updatedLicense,async hostname=>
+        (await db.collection("appInstallations").doc(hostname).get()).data());
+      // The license is already committed: propagation/audit failures must never
+      // be reported as a failed license update or cause a compensating grant.
+      try{await auditRef.update({propagation});}
+      catch{console.error("corporate_propagation_audit_unavailable",{licenseId:id});}
+      return ok({id,updated:true,...changes,propagation});
+    }
     return ok({id,updated:true,...changes});
   }catch(error){return fail(error);}
 }
