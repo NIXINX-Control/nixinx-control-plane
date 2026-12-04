@@ -7,6 +7,7 @@ import CommercialRefunds from "@/components/commercial-refunds";
 import Configurations from "@/components/configurations";
 import CatalogManagement from "@/components/catalog-management";
 import Installations from "@/components/installations";
+import RuntimeInstallations from "@/components/runtime-installations";
 import ProductProvisioning from "@/components/product-provisioning";
 import ClientProvisioning from "@/components/client-provisioning";
 import ProviderConnections from "@/components/provider-connections";
@@ -57,6 +58,7 @@ return <div className="shell"><aside className="side"><div className="brand spac
 {(["tenants","apps","modules","licenses"] as Tab[]).includes(tab)&&<CatalogManagement tab={tab as "tenants"|"apps"|"modules"|"licenses"} user={user} data={data} onRefresh={load} onManageLicense={id=>{setTransition(id);setReason("");setLicenseNotice("");}}/>}
 {tab==="tenants"&&data.viewerRole==="superadmin"&&<ClientProvisioning key={user.uid} user={user} apps={data.apps} tenants={data.tenants}/>}
 {tab==="apps"&&data.viewerRole==="superadmin"&&<ProductProvisioning key={user.uid} user={user} onRefresh={load}/>}
+{tab==="installations"&&data.viewerRole==="superadmin"&&<RuntimeInstallations key={user.uid} user={user} tenants={data.tenants} apps={data.apps} onRefresh={load}/>}
 {tab==="installations"&&<Installations user={user} tenants={data.tenants}/>}
 {tab==="configurations"&&data.viewerRole==="superadmin"&&<ProviderConnections key={user.uid} user={user}/>}
 {tab==="configurations"&&(data.viewerRole==="admin"||data.viewerRole==="superadmin")&&<Configurations user={user} tenants={data.tenants} apps={data.apps}/>}
