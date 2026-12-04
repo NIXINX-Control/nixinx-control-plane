@@ -176,7 +176,7 @@ export default function RuntimeInstallations({user,tenants,apps,onRefresh}:{
         <button className="btn" type="button" disabled={busy!==null||!plan.canApply||plan.status==="ALREADY_REGISTERED"} onClick={()=>void run("apply")}>{busy==="apply"?"Registrando…":"Registrar en preparación"}</button>
         <button className="btn secondary" type="button" disabled={busy!==null||!plan.canVerifyRelease} onClick={()=>void run("verify-release")}>{busy==="verify-release"?"Comprobando…":"Verificar versión y módulos"}</button>
       </div>
-      {(plan.releaseVerificationProblems||[]).map((p,i)=><p className="caption" key={p+i}>{problemLabel(p)}</p>)}
+      {plan.status==="ALREADY_REGISTERED"&&(plan.releaseVerificationProblems||[]).map((p,i)=><p className="caption" key={p+i}>{problemLabel(p)}</p>)}
       <p className="caption">Un registro nuevo queda en preparación. Verificar una versión no concede acceso a los datos ni activa la instalación.</p>
       <details><summary className="caption">Ver versión comprobada</summary><p className="caption">Repositorio: {plan.product.repository}<br/>Versión: {plan.release.sourceCommit}<br/>Publicación: {plan.release.deploymentId}</p></details>
     </div>}
