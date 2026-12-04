@@ -49,9 +49,14 @@ export async function readRuntimeInstallationSnapshot(tx:Transaction,scope:Runti
   tx.get(db.collection("runtimeWorkloads").where("projectId","==",observation.product.vercelProjectId).limit(2)),
  ]);
  const rows=(docs:typeof installations.docs)=>docs.map(doc=>({id:doc.id,data:doc.data()}));
+ // A new shared workload must not enable an unrelated existing installation of
+ // the same product. Read by appId in this transaction, independently of its ID.
+ const existingAppInstallations=documents[3].exists?[]:rows((await tx.get(
+  db.collection("appInstallations").where("appId","==",scope.appId).limit(1)
+ )).docs);
  return {tenant:documents[0].data(),app:documents[1].data(),installation:documents[2].data(),workload:documents[3].data(),reservation:documents[4].data(),
   modules:documents.slice(5).filter(doc=>doc.exists).map(doc=>({id:doc.id,data:doc.data()!})),
-  installationMatches:rows(installations.docs),projectApps:rows(apps.docs),projectWorkloads:rows(workloads.docs)};
+  installationMatches:rows(installations.docs),existingAppInstallations,projectApps:rows(apps.docs),projectWorkloads:rows(workloads.docs)};
 }
 
 export async function handleRuntimeInstallation(request:NextRequest,action:"plan"|"apply"){

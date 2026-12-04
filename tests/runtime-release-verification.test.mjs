@@ -34,7 +34,7 @@ function fixtureSnapshot(s=scope,o=observation){
  const workload={...marker,appId:s.appId,environment:s.environment,projectId:o.product.vercelProjectId,projectName:o.product.projectName,enabled:true};
  return {tenant:{status:"active"},app,installation,workload,reservation:{...marker,...s},
   modules:o.manifest.modules.map(module=>({id:s.appId+"."+module.id,data:{appId:s.appId,moduleId:module.id,name:module.name,status:"draft",verified:false}})),
-  installationMatches:[{id:s.hostname,data:installation}],projectApps:[{id:s.appId,data:app}],projectWorkloads:[{id:s.appId,data:workload}]};
+  installationMatches:[{id:s.hostname,data:installation}],existingAppInstallations:[],projectApps:[{id:s.appId,data:app}],projectWorkloads:[{id:s.appId,data:workload}]};
 }
 function activeModules(s,o=observation){
  for(const module of s.modules)Object.assign(module.data,{status:"active",verified:true,verifiedCommit:o.release.sourceCommit,verifiedDeploymentId:o.release.deploymentId});
@@ -144,7 +144,7 @@ function routeFixture(s=fixtureSnapshot(),o=observation,spec=scope){
    installation:copy(state.get("appInstallations/"+spec.hostname)),workload:copy(state.get("runtimeWorkloads/"+spec.appId)),
    reservation:copy(state.get("runtimeInstallationIds/"+registration.installationReservationId(spec.installationId))),
    modules:o.manifest.modules.map(module=>({id:spec.appId+"."+module.id,data:copy(state.get("appModules/"+spec.appId+"."+module.id))})),
-   installationMatches:[{id:spec.hostname,data:copy(state.get("appInstallations/"+spec.hostname))}],
+   installationMatches:[{id:spec.hostname,data:copy(state.get("appInstallations/"+spec.hostname))}],existingAppInstallations:[],
    projectApps:[{id:spec.appId,data:copy(state.get("apps/"+spec.appId))}],projectWorkloads:[{id:spec.appId,data:copy(state.get("runtimeWorkloads/"+spec.appId))}]}),
  };
 }
