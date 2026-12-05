@@ -11,6 +11,8 @@ function load(path,dependencies={}){
  Function("require","exports",js)(name=>{if(name==="node:crypto")return crypto;if(!(name in dependencies))throw Error("Unexpected dependency: "+name);return dependencies[name];},exports);
  return exports;
 }
+const governance=load("lib/route-governance.ts");
+const declarations=load("lib/route-governance-declarations.ts",{"./route-governance":governance});
 const lifecycle=load("lib/lifecycle.ts");
 const access=load("lib/runtime-access.ts",{"./lifecycle":lifecycle});
 const discovery=load("lib/product-discovery.ts");
@@ -136,6 +138,7 @@ function routeFixture(s=fixtureSnapshot(),o=observation,spec=scope){
   "./runtime-installation-plan":registration,"./runtime-release-verification":verification,
  });
  const route=load("app/api/admin/runtime-installations/verify-release/route.ts",{
+  "@/lib/route-governance":governance,"@/lib/route-governance-declarations":declarations,
   "@/lib/server":server,"@/lib/runtime-installation-service":service,"@/lib/runtime-installation-plan":registration,"@/lib/runtime-release-verification":verification,
  });
  const request=body=>new Request("https://control.nixinx.example/api/admin/runtime-installations/verify-release",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
@@ -227,4 +230,21 @@ test("readback change reports uncertainty while retaining the actual committed r
  const response=await f.post(body);assert.equal(response.status,409);assert.match(response.error,/readback changed/);
  assert.equal(f.counts.committedWrites,4);assert.equal(receipts(f).length,1);assert.equal(f.state.get("appModules/blueprint.hello").verified,true);
  assert.equal(f.snapshot().installation.verified,false);assert.equal(f.snapshot().installation.dataAuthorizationVerified,false);
+}));
+
+test("verified route evidence survives exact replay and rejects a changed receipt",()=>production(async()=>{
+ const observed=structuredClone(observation);
+ observed.manifest.routeGovernance={schemaVersion:1,modules:[
+  {moduleId:"hello",routes:["/"]},{moduleId:"reports",routes:["/reports/*"]},
+ ]};
+ const f=routeFixture(fixtureSnapshot(scope,observed),observed);
+ const body=input(f);
+ assert.equal((await f.post(body)).status,200);
+ const [[key,receipt]]=receipts(f);
+ assert.deepEqual(receipt.routeDeclarations.modules,observed.manifest.routeGovernance.modules);
+ const writes=f.counts.committedWrites;
+ assert.equal((await f.post(body)).status,200);
+ f.state.get(key).routeDeclarations.modules[0].routes=[];
+ assert.equal((await f.post(body)).status,409);
+ assert.equal(f.counts.committedWrites,writes);
 }));
