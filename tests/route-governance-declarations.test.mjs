@@ -39,3 +39,8 @@ test("retirement does not erase ownership or create a second commercial catalog"
  const retired=[catalog[0],{...catalog[1],data:{...catalog[1].data,status:"retired",verified:false}}];
  assert.equal(verifiedRoutesFromReceipt(scope,install,receipt,retired).size,2);
 });
+
+test("candidate declaration module identifiers use existing catalog grammar",()=>{
+ const m={...observation.manifest,modules:[{id:"bad-"}],routeGovernance:{schemaVersion:1,modules:[{moduleId:"bad-",routes:["/"]}]}};
+ assert.throws(()=>prepareRouteDeclarationEvidence(scope,{...observation,manifest:m}));
+});

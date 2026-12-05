@@ -9,7 +9,7 @@ const bad=()=>Error("GOVERNANCE_DECLARATION_UNVERIFIED");
 const sha=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{40}$/.test(v);
 const deployment=(v:unknown):v is string=>typeof v==="string"&&/^dpl_[A-Za-z0-9]{8,80}$/.test(v);
 const digest=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
-const moduleId=(v:unknown):v is string=>typeof v==="string"&&/^[a-z][a-z0-9-]{0,61}[a-z0-9]?$/.test(v)&&v.length<=63;
+const moduleId=(v:unknown):v is string=>typeof v==="string"&&/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(v);
 function releaseOf(value:unknown):Release{
  if(!object(value)||!sha(value.sourceCommit)||!deployment(value.deploymentId))throw bad();
  return {sourceCommit:value.sourceCommit,deploymentId:value.deploymentId};
