@@ -1,6 +1,8 @@
 import type {NextRequest} from "next/server";
 import {ApiError,db,fail,ok,superadminUser} from "@/lib/server";
 import {loadRuntimeProductObservation,readRuntimeInstallationBody,readRuntimeInstallationSnapshot} from "@/lib/runtime-installation-service";
+import {prepareRouteDeclarationEvidence} from "@/lib/route-governance-declarations";
+import {registeredScopeMatches} from "@/lib/route-governance";
 import {RUNTIME_PROTOCOL,runtimeDigest} from "@/lib/runtime-installation-plan";
 import {
  prepareRuntimeReleaseVerification,RUNTIME_RELEASE_OPERATION,runtimeReleaseModuleDigest,
@@ -17,6 +19,14 @@ export async function POST(request:NextRequest){
   const input=await readRuntimeInstallationBody(request,"apply");
   // All provider reads are fresh, server-derived and complete before any write.
   const observation=await loadRuntimeProductObservation(input.scope);
+  const {appId,...installationScope}=input.scope;
+  const governanceScope={...installationScope,productId:appId,siteId:null};
+  const routeDeclarations=Object.hasOwn(observation.manifest,"routeGovernance")
+   ? prepareRouteDeclarationEvidence(governanceScope,observation)
+   : undefined;
+  const evidenceMatches=(receipt:Record<string,unknown>|undefined)=>
+   routeDeclarations===undefined ? receipt?.routeDeclarations===undefined :
+    receipt?.routeDeclarations!==undefined&&runtimeDigest(receipt.routeDeclarations)===runtimeDigest(routeDeclarations);
   const receiptId=runtimeReleaseVerificationId(input.scope,observation);
   const receiptRef=db.collection("runtimeReleaseVerifications").doc(receiptId);
   const result=await db.runTransaction(async tx=>{
@@ -25,11 +35,12 @@ export async function POST(request:NextRequest){
    ]);
    const plan=prepareRuntimeReleaseVerification(input.scope,observation,snapshot);
    if(!plan.canVerifyRelease)throw new ApiError(409,"Release verification blocked: "+plan.problems.join(", "));
+   if(routeDeclarations&&!registeredScopeMatches(snapshot.installation,governanceScope))throw new ApiError(409,"Route declaration installation scope changed");
    if(saved.exists){
     const receipt=saved.data();
     // Exact replay is safe only while every observed module still equals the committed result.
     // A new PLAN cannot repurpose an old receipt to reset a retired or changed module.
-    if(!plan.alreadyVerified||!runtimeReleaseReceiptMatches(receipt,input.scope,observation,snapshot.modules)||
+    if(!evidenceMatches(receipt)||!plan.alreadyVerified||!runtimeReleaseReceiptMatches(receipt,input.scope,observation,snapshot.modules)||
      (input.confirmationDigest!==receipt?.confirmationDigest&&input.confirmationDigest!==plan.confirmationDigest))
      throw new ApiError(409,"Verification receipt or state changed; reconciliation required");
     return {status:"ALREADY_VERIFIED" as const,modulesUpdated:0,writes:0};
@@ -40,6 +51,7 @@ export async function POST(request:NextRequest){
    const resultingModules=snapshot.modules.map(module=>({id:module.id,data:{...module.data,...updates.get(module.id)}}));
    for(const [id,data] of updates)tx.update(db.collection("appModules").doc(id),data);
    tx.create(receiptRef,{schemaVersion:1,runtimeProtocol:RUNTIME_PROTOCOL,operation:RUNTIME_RELEASE_OPERATION,...input.scope,
+    ...(routeDeclarations?{routeDeclarations}:{}),
     observationDigest:runtimeDigest(observation),moduleStateDigest:runtimeReleaseModuleDigest(resultingModules),
     confirmationDigest:input.confirmationDigest,sourceCommit:observation.release.sourceCommit,deploymentId:observation.release.deploymentId,
     moduleIds:observation.manifest.modules.map(module=>module.id),actor,createdAt:at});
@@ -55,7 +67,7 @@ export async function POST(request:NextRequest){
     readRuntimeInstallationSnapshot(tx,input.scope,observation),tx.get(receiptRef),
    ]);
    const plan=prepareRuntimeReleaseVerification(input.scope,observation,snapshot);
-   return plan.canVerifyRelease&&plan.alreadyVerified&&runtimeReleaseReceiptMatches(saved.data(),input.scope,observation,snapshot.modules);
+   return (!routeDeclarations||registeredScopeMatches(snapshot.installation,governanceScope))&&evidenceMatches(saved.data())&&plan.canVerifyRelease&&plan.alreadyVerified&&runtimeReleaseReceiptMatches(saved.data(),input.scope,observation,snapshot.modules);
   },{readOnly:true});
   if(!checked)throw new ApiError(409,"Verification readback changed; generate a new plan before retrying");
   return ok({...result,scope:input.scope,sourceCommit:observation.release.sourceCommit,deploymentId:observation.release.deploymentId,
