@@ -1,6 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  // Candidate: only the technical identity for this exact installation can get its projection.
+  // No list, write, subcollection access or access to commercial/operational records.
+  match /routeAuthorizations/{installationId} {
+   allow get: if request.auth != null
+    && request.auth.uid == 'nxgov_' + installationId
+    && request.auth.token.firebase.sign_in_provider == 'custom'
+    && request.auth.token.nxGovernanceVersion == 1
+    && request.auth.token.nxInstallationId == installationId;
+   allow list, write: if false;
+  }
   match /{document=**} { allow read, write: if false; }
  }
 }
