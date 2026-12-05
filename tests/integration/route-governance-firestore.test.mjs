@@ -17,7 +17,11 @@ const load=(file,deps={})=>{
  const e={};Function("exports","require",out)(e,k=>{if(k==="node:crypto")return {createHash};if(!(k in deps))throw Error(k);return deps[k];});return e;
 };
 const protocol=load("route-governance.ts");
-const {publishEffectiveRoutes}=load("route-governance-service.ts",{"./route-governance":protocol});
+const service=load("route-governance-service.ts",{"./route-governance":protocol});
+const {publishEffectiveRoutes}=service;
+const lifecycle=load("lifecycle.ts"),catalog=load("catalog.ts");
+const effective=load("route-governance-effective.ts",{"./route-governance":protocol,"./lifecycle":lifecycle,"./catalog":catalog});
+const {materializeCurrentRoutes}=load("route-governance-materialize.ts",{"./route-governance":protocol,"./route-governance-service":service,"./route-governance-effective":effective});
 const scopes=["north","south"].map(name=>({tenantId:name+"_"+run,productId:"fixture_"+run,installationId:name+"_"+run,siteId:null,hostname:name+"-"+run+".example.com",environment:"production"}));
 const clients=[];
 function client(label,claims){
@@ -73,4 +77,51 @@ test("actual emulator rules and transaction writer: two installations, suspensio
  assert.deepEqual((await resume).routes,["/portal/*"]);
  assert.deepEqual(await pub(north,["/portal/*"],3),{revision:3,changed:false,writes:0});
  await assert.rejects(pub({...north,tenantId:south.tenantId},[],3),/GOVERNANCE_BINDING/);
+});
+
+test("materializer reads current commercial state and explicit declarations atomically; same listener sees partial suspension and reactivation", {timeout:90000},async()=>{
+ const id="m_"+run;
+ const s={tenantId:id,productId:"product_"+run,installationId:id,siteId:null,hostname:"m-"+run+".example.com",environment:"production"};
+ const store=client("materialize",identity(s));
+ const row={tenantId:s.tenantId,appId:s.productId,installationId:s.installationId,siteId:null,hostname:s.hostname,environment:s.environment,status:"active",verified:true,accessMode:"individual",dataAuthorizationVerified:true};
+ const license=db.collection("licenses").doc(s.tenantId+"_"+s.productId);
+ const mk=moduleId=>s.productId+"."+moduleId;
+ await db.collection("appInstallations").doc(s.hostname).create(row);
+ await db.collection("runtimeInstallationIds").doc(createHash("sha256").update(s.installationId).digest("hex")).create(row);
+ await db.collection("tenants").doc(s.tenantId).create({status:"active",timeZone:"America/Toronto"});
+ await db.collection("apps").doc(s.productId).create({status:"active"});
+ await db.collection("runtimeWorkloads").doc(s.productId).create({appId:s.productId,environment:"production",enabled:true});
+ await license.create({tenantId:s.tenantId,appId:s.productId,status:"active",validUntil:null,graceDays:0,modules:["home","portal"]});
+ for(const moduleId of ["home","portal","training"])await db.collection("appModules").doc(mk(moduleId)).create({appId:s.productId,moduleId,status:"active",verified:true});
+ // Test-only declarations. No candidate physical catalog schema is assumed.
+ const declared=async(_tx,scope,rows)=>{
+  assert.equal(scope.installationId,s.installationId);assert.equal(rows.length,3);
+  return new Map([[mk("home"),["/"]],[mk("portal"),["/portal/*"]],[mk("training"),["/training/*"]]]);
+ };
+ const runProjection=(reader=declared)=>materializeCurrentRoutes(db,{scope:s,actor:"fixture_"+run,reason:"emulator materialization"},reader);
+ const snapshots=[];let failed;let wake=()=>{};
+ const off=onSnapshot(ref(store,s),{includeMetadataChanges:true},snap=>{if(snap.exists()&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){snapshots.push(snap.data());wake();}},e=>{failed=e;wake();});
+ const until=async revision=>{
+  const deadline=Date.now()+15000;
+  while(!snapshots.some(x=>x.revision===revision)){
+   if(failed)throw failed;
+   if(Date.now()>=deadline)throw Error("snapshot timeout");
+   await new Promise(resolve=>{const timer=setTimeout(resolve,100);wake=()=>{clearTimeout(timer);resolve();};});
+  }
+  return snapshots.find(x=>x.revision===revision);
+ };
+ try{
+  assert.deepEqual(await runProjection(),{revision:1,changed:true,writes:2,nextEffectiveChangeAtMs:null});
+  assert.deepEqual((await until(1)).routes,["/","/portal/*"]);
+  await license.update({modules:["home"]});
+  await runProjection();assert.deepEqual((await until(2)).routes,["/"]);
+  await assert.rejects(runProjection(async()=>new Map([[mk("home"),["/"]]])),/GOVERNANCE_CATALOG_INCOMPLETE/);
+  assert.equal((await getDocFromServer(ref(store,s))).data().revision,2);
+  await license.update({status:"suspended"});await runProjection();assert.deepEqual((await until(3)).routes,[]);
+  await license.update({status:"active",modules:["home","portal"]});await runProjection();assert.deepEqual((await until(4)).routes,["/","/portal/*"]);
+  assert.deepEqual(await runProjection(),{revision:4,changed:false,writes:0,nextEffectiveChangeAtMs:null});
+  await db.collection("appInstallations").doc(s.hostname).update({dataAuthorizationVerified:false});
+  await runProjection();assert.deepEqual((await until(5)).routes,[]);
+  assert.equal((await getDocFromServer(ref(b,south))).data().revision,1);
+ }finally{off();}
 });

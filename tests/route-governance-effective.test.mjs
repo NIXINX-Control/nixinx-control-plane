@@ -11,7 +11,7 @@ const {evaluateEffectiveRoutes}=load("route-governance-effective.ts",{"./lifecyc
 const now=Date.parse("2026-12-05T17:00:00Z");
 const scope={tenantId:"NORTE",productId:"blueprint",installationId:"inst-norte",siteId:null,hostname:"north.nixinx.site",environment:"production"};
 function fixture(s=scope){
- return {installation:{tenantId:s.tenantId,appId:s.productId,installationId:s.installationId,hostname:s.hostname,environment:s.environment,status:"active",verified:true},
+ return {installation:{tenantId:s.tenantId,appId:s.productId,installationId:s.installationId,hostname:s.hostname,environment:s.environment,status:"active",verified:true,accessMode:"individual",dataAuthorizationVerified:true},
  tenant:{status:"active",timeZone:"America/Toronto"},app:{status:"active"},workload:{appId:s.productId,environment:"production",enabled:true},
  license:{tenantId:s.tenantId,appId:s.productId,status:"active",validUntil:null,graceDays:0,modules:["home","portal"]},
  catalog:[{appId:s.productId,moduleId:"home",status:"active",verified:true,routes:["/"]},{appId:s.productId,moduleId:"portal",status:"active",verified:true,routes:["/portal","/portal/*"]},{appId:s.productId,moduleId:"training",status:"active",verified:true,routes:["/training/*"]}]};
@@ -55,4 +55,12 @@ test("wildcard ownership cannot overlap another module, even one not licensed or
 });
 test("no inferred routes from module names or public root",()=>{
  const f=fixture();f.catalog.forEach(m=>m.routes=[]);assert.deepEqual(evalAt(f).routes,[]);
+});
+
+test("legacy installation readiness: no commercial grant bypasses data authorization or access mode",()=>{
+ for(const [field,value] of [["dataAuthorizationVerified",false],["dataAuthorizationVerified",undefined],["dataAuthorizationVerified","true"],["accessMode","public"],["accessMode",undefined]]){
+  const f=fixture();f.installation[field]=value;
+  assert.deepEqual(evalAt(f).routes,[],field+":"+String(value));
+ }
+ assert.deepEqual(evalAt(fixture()).routes,["/","/portal","/portal/*"]);
 });

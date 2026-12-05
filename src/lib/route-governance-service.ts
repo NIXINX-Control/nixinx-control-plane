@@ -12,7 +12,7 @@ export async function readGovernanceBinding(tx:Transaction,db:Firestore,scope:Sc
   db.collection("apps").doc(scope.productId)
  );
  if(!registeredScopeMatches(installation.data(),scope)||!registeredScopeMatches(reservation.data(),scope)||!tenant.exists||!app.exists)return null;
- return {workload:workload.data()};
+ return {workload:workload.data(),installation:installation.data(),tenant:tenant.data(),app:app.data()};
 }
 
 /** Server-internal projection writer. The caller must be Control's authoritative decision producer.

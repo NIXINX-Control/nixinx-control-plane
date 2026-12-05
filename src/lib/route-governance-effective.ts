@@ -47,7 +47,9 @@ function licenseFor(scope:Scope,value:unknown):License|null{
 }
 /** Read from one authoritative Control snapshot. Existing lifecycle is the sole
  * commercial evaluator. This does not publish, schedule, mutate or grant any
- * access. The legacy tenant/app license cannot authorize a site-scoped install. */
+ * access. This adapter uses the existing legacy installation readiness gates;
+ * public/governance-only products require their own accepted technical binding.
+ * The legacy tenant/app license cannot authorize a site-scoped install. */
 export function evaluateEffectiveRoutes(scopeInput:unknown,records:ProjectionInputs,nowMs:number){
  const scope=parseGovernanceScope(scopeInput);
  if(scope.siteId!==null)throw Error("GOVERNANCE_SITE_POLICY_PENDING");
@@ -64,7 +66,7 @@ export function evaluateEffectiveRoutes(scopeInput:unknown,records:ProjectionInp
  if(license?.modules.some(m=>!catalogIds.has(m)))throw Error("GOVERNANCE_CATALOG_INCOMPLETE");
  const zone=tenantTimeZone(tenant.timeZone);
  if(tenant.timeZone!==null&&tenant.timeZone!==undefined&&!zone)throw deny();
- const eligible=installation.status==="active"&&installation.verified===true&&workload.enabled===true&&tenant.status==="active"&&app.status==="active"&&!tenant.servicesTerminatedAt;
+ const eligible=installation.status==="active"&&installation.verified===true&&installation.accessMode==="individual"&&installation.dataAuthorizationVerified===true&&workload.enabled===true&&tenant.status==="active"&&app.status==="active"&&!tenant.servicesTerminatedAt;
  const tenantSuspensionAt=tenant.servicesSuspensionAt;
  function at(ms:number):string[]{
   const time=new Date(ms);
