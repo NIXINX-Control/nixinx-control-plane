@@ -65,9 +65,10 @@ export function evaluateEffectiveRoutes(scopeInput:unknown,records:ProjectionInp
  const zone=tenantTimeZone(tenant.timeZone);
  if(tenant.timeZone!==null&&tenant.timeZone!==undefined&&!zone)throw deny();
  const eligible=installation.status==="active"&&installation.verified===true&&workload.enabled===true&&tenant.status==="active"&&app.status==="active"&&!tenant.servicesTerminatedAt;
+ const tenantSuspensionAt=tenant.servicesSuspensionAt;
  function at(ms:number):string[]{
   const time=new Date(ms);
-  if(!eligible||suspensionEffective(tenant.servicesSuspensionAt,time)||!license||!accessDecision(license,time,undefined,zone).allowed)return [];
+  if(!eligible||suspensionEffective(tenantSuspensionAt,time)||!license||!accessDecision(license,time,undefined,zone).allowed)return [];
   const list=catalog.filter(m=>m.status==="active"&&m.verified===true&&accessDecision(license,time,m.moduleId,zone).allowed).flatMap(m=>m.routes);
   return parseRoutes([...new Set(list)]);
  }
