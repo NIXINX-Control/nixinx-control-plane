@@ -21,7 +21,8 @@ const service=load("route-governance-service.ts",{"./route-governance":protocol}
 const {publishEffectiveRoutes}=service;
 const lifecycle=load("lifecycle.ts"),catalog=load("catalog.ts");
 const effective=load("route-governance-effective.ts",{"./route-governance":protocol,"./lifecycle":lifecycle,"./catalog":catalog});
-const {materializeCurrentRoutes}=load("route-governance-materialize.ts",{"./route-governance":protocol,"./route-governance-service":service,"./route-governance-effective":effective});
+const declarations=load("route-governance-declarations.ts",{"./route-governance":protocol});
+const {materializeCurrentRoutes,materializeVerifiedCurrentRoutes}=load("route-governance-materialize.ts",{"./route-governance":protocol,"./route-governance-service":service,"./route-governance-effective":effective,"./route-governance-declarations":declarations});
 const scopes=["north","south"].map(name=>({tenantId:name+"_"+run,productId:"fixture_"+run,installationId:name+"_"+run,siteId:null,hostname:name+"-"+run+".example.com",environment:"production"}));
 const clients=[];
 function client(label,claims){
@@ -124,4 +125,31 @@ test("materializer reads current commercial state and explicit declarations atom
   await runProjection();assert.deepEqual((await until(5)).routes,[]);
   assert.equal((await getDocFromServer(ref(b,south))).data().revision,1);
  }finally{off();}
+});
+
+test("candidate receipt-backed declarations: missing or stale evidence cannot publish; exact release can materialize", {timeout:90000},async()=>{
+ const id="receipt_"+run,s={tenantId:id,productId:"rp_"+run,installationId:id,siteId:null,hostname:"receipt-"+run+".example.com",environment:"production"};
+ const release={sourceCommit:"a".repeat(40),deploymentId:"dpl_fixture123"};
+ const row={tenantId:s.tenantId,appId:s.productId,installationId:s.installationId,siteId:null,hostname:s.hostname,environment:s.environment,status:"active",verified:true,accessMode:"individual",dataAuthorizationVerified:true,release};
+ const installation=db.collection("appInstallations").doc(s.hostname);
+ await installation.create(row);await db.collection("runtimeInstallationIds").doc(createHash("sha256").update(s.installationId).digest("hex")).create(row);
+ await db.collection("tenants").doc(s.tenantId).create({status:"active",timeZone:"America/Toronto"});
+ await db.collection("apps").doc(s.productId).create({status:"active"});
+ await db.collection("runtimeWorkloads").doc(s.productId).create({appId:s.productId,environment:"production",enabled:true});
+ const license=db.collection("licenses").doc(s.tenantId+"_"+s.productId);
+ await license.create({tenantId:s.tenantId,appId:s.productId,status:"active",validUntil:null,graceDays:0,modules:["home","portal"]});
+ for(const moduleId of ["home","portal"])await db.collection("appModules").doc(s.productId+"."+moduleId).create({appId:s.productId,moduleId,status:"active",verified:true,verifiedCommit:release.sourceCommit,verifiedDeploymentId:release.deploymentId});
+ const receiptId=createHash("sha256").update(id).digest("hex");
+ const receipt=db.collection("runtimeReleaseVerifications").doc(receiptId);
+ const apply=()=>materializeVerifiedCurrentRoutes(db,{scope:s,actor:"fixture_"+run,reason:"CI receipt-backed candidate",receiptId});
+ const projection=db.collection("routeAuthorizations").doc(s.installationId);
+ await assert.rejects(apply(),/GOVERNANCE_DECLARATION_UNVERIFIED/);assert.equal((await projection.get()).exists,false);
+ const evidence=declarations.prepareRouteDeclarationEvidence(s,{product:{appId:s.productId},release:{...release,hostname:s.hostname},manifest:{applicationId:s.productId,modules:[{id:"home"},{id:"portal"}],routeGovernance:{schemaVersion:1,modules:[{moduleId:"home",routes:["/"]},{moduleId:"portal",routes:["/portal/*"]}]}}});
+ // Synthetic receipt, not proof of the existing release verification flow.
+ await receipt.create({tenantId:s.tenantId,appId:s.productId,installationId:s.installationId,siteId:null,hostname:s.hostname,environment:s.environment,...release,schemaVersion:1,runtimeProtocol:"nixinx-runtime-v1",operation:"VERIFY_RUNTIME_RELEASE_V1",observationDigest:"b".repeat(64),moduleStateDigest:"c".repeat(64),confirmationDigest:"d".repeat(64),moduleIds:["home","portal"],routeDeclarations:evidence});
+ assert.equal((await apply()).revision,1);assert.deepEqual((await projection.get()).data().routes,["/","/portal/*"]);
+ await license.update({modules:["home"]});assert.equal((await apply()).revision,2);assert.deepEqual((await projection.get()).data().routes,["/"]);
+ await installation.update({release:{...release,sourceCommit:"e".repeat(40)}});
+ await assert.rejects(apply(),/GOVERNANCE_DECLARATION_UNVERIFIED/);
+ assert.equal((await projection.get()).data().revision,2);
 });

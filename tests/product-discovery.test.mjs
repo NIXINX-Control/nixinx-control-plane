@@ -46,3 +46,12 @@ test("request accepts exact provider identifiers, never URL or secret",()=>{
   assert.throws(()=>reconcileProduct(i,{...s,project:{...s.project,link:{...s.project.link,org:org==="NIXINX-Control"?"NIXINX-Corporate":"NIXINX-Control"}}}),/VERCEL_GIT_BINDING_UNVERIFIED/);
  }
  });
+
+test("candidate route declaration opt-in is explicit, complete and does not alter legacy manifest",()=>{
+ const routeGovernance={schemaVersion:1,modules:[{moduleId:"initiatives",routes:["/initiatives/*"]},{moduleId:"kpis",routes:["/kpis"]}]};
+ assert.equal(parseProductManifest(manifest,"initiatives").routeGovernance,undefined);
+ assert.deepEqual(parseProductManifest({...manifest,routeGovernance},"initiatives").routeGovernance,routeGovernance);
+ for(const invalid of [{schemaVersion:2,modules:routeGovernance.modules},{schemaVersion:1,modules:[routeGovernance.modules[0]]},{schemaVersion:1,modules:[routeGovernance.modules[0],routeGovernance.modules[0]]},{...routeGovernance,verified:true}]){
+  assert.throws(()=>parseProductManifest({...manifest,routeGovernance:invalid},"initiatives"),/INVALID_ROUTE_GOVERNANCE_DECLARATION/);
+ }
+});

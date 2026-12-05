@@ -2,12 +2,13 @@ import type {Firestore,Transaction} from "firebase-admin/firestore";
 import {GOVERNANCE_COLLECTION,parseGovernanceScope,preparePublication,type Scope} from "./route-governance";
 import {readGovernanceBinding} from "./route-governance-service";
 import {evaluateEffectiveRoutes} from "./route-governance-effective";
+import {verifiedRoutesFromReceipt} from "./route-governance-declarations";
 
 type ModuleRow=Readonly<{id:string;data:Record<string,unknown>}>;
 /** Internal adapter port only. Implementations must read the accepted verified
  * product route declarations within THIS transaction. No network, writes,
  * caller-supplied grants or commercial policy. Not a physical storage schema. */
-export type ReadDeclaredRoutes=(tx:Transaction,scope:Scope,modules:readonly ModuleRow[])=>Promise<ReadonlyMap<string,unknown>>;
+export type ReadDeclaredRoutes=(tx:Transaction,scope:Scope,modules:readonly ModuleRow[],installation:unknown)=>Promise<ReadonlyMap<string,unknown>>;
 
 /** Candidate composition for existing legacy registrations only. Recompute
  * from current authoritative records on every transaction attempt. No stale
@@ -28,7 +29,7 @@ export async function materializeCurrentRoutes(db:Firestore,input:{scope:unknown
   if(modules.size>100)throw Error("GOVERNANCE_CATALOG_INCOMPLETE");
   const rows=modules.docs.map(s=>({id:s.id,data:s.data()}));
   for(const row of rows)if(typeof row.data.moduleId!=="string"||row.id!==scope.productId+"."+row.data.moduleId)throw Error("GOVERNANCE_CATALOG_INCOMPLETE");
-  const declarations=await readDeclaredRoutes(tx,scope,rows);
+  const declarations=await readDeclaredRoutes(tx,scope,rows,binding.installation);
   if(declarations.size!==rows.length||rows.some(row=>!declarations.has(row.id)))throw Error("GOVERNANCE_CATALOG_INCOMPLETE");
   const catalog=rows.map(row=>({...row.data,routes:declarations.get(row.id)}));
   const effective=evaluateEffectiveRoutes(scope,{...binding,license:license.data(),catalog},Math.floor(previous.readTime.toMillis()));
@@ -43,5 +44,16 @@ export async function materializeCurrentRoutes(db:Firestore,input:{scope:unknown
    tx.create(audit,{actor:input.actor,reason:input.reason,action:"MATERIALIZE_EFFECTIVE_ROUTE_AUTHORIZATIONS_V1",target:scope.installationId,scope,revision:result.document.revision,routeCount:result.document.routes.length,at:new Date().toISOString()});
   }
   return {revision:result.document.revision,changed:result.changed,writes:result.changed?2:0,nextEffectiveChangeAtMs:effective.nextEffectiveChangeAtMs};
+ });
+}
+
+/** Candidate server-internal composition. receiptId comes from the trusted
+ * existing release verifier, not a browser or Provider. No new collection,
+ * network read, or fallback to unverified declarations. Not mounted. */
+export function materializeVerifiedCurrentRoutes(db:Firestore,input:{scope:unknown;actor:string;reason:string;receiptId:string}){
+ if(typeof input.receiptId!=="string"||!/^[a-f0-9]{64}$/.test(input.receiptId))throw Error("GOVERNANCE_DECLARATION_UNVERIFIED");
+ return materializeCurrentRoutes(db,input,async(tx,scope,rows,installation)=>{
+  const receipt=await tx.get(db.collection("runtimeReleaseVerifications").doc(input.receiptId));
+  return verifiedRoutesFromReceipt(scope,installation,receipt.data(),rows);
  });
 }
