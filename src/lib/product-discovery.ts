@@ -42,7 +42,19 @@ export function parseProductManifest(value:unknown,appId:string){
     c.schemaVersion!==1||c.protocol!=="nixinx-runtime-v1"||c.registration!=="governance-only")throw new Error("INVALID_RUNTIME_CONTRACT");
   runtimeContract={schemaVersion:1,protocol:"nixinx-runtime-v1",registration:"governance-only"};
  }
- const basic={schemaVersion:1,applicationId:appId,applicationName:value.applicationName,source:value.source,moduleSource:value.moduleSource,modules,...(runtimeContract?{runtimeContract}:{})};
+ // Candidate opt-in declaration; only structural validation here. Governance
+ // validates exact patterns, ownership and release provenance separately.
+ let routeGovernance:{schemaVersion:1;modules:{moduleId:string;routes:string[]}[]}|undefined;
+ if(value.routeGovernance!==undefined){
+  const g=value.routeGovernance;
+  if(!object(g)||Object.keys(g).length!==2||g.schemaVersion!==1||!Array.isArray(g.modules)||g.modules.length!==modules.length||
+   !g.modules.every(x=>object(x)&&Object.keys(x).length===2&&typeof x.moduleId==="string"&&moduleId.test(x.moduleId)&&
+    Array.isArray(x.routes)&&x.routes.length<=4096&&x.routes.every(y=>typeof y==="string"&&y.length<=1024)))throw Error("INVALID_ROUTE_GOVERNANCE_DECLARATION");
+  const rows=g.modules.map(x=>({moduleId:x.moduleId as string,routes:[...x.routes] as string[]}));
+  if(new Set(rows.map(x=>x.moduleId)).size!==modules.length||modules.some(m=>!rows.some(x=>x.moduleId===m.id)))throw Error("INVALID_ROUTE_GOVERNANCE_DECLARATION");
+  routeGovernance={schemaVersion:1,modules:rows};
+ }
+ const basic={schemaVersion:1,applicationId:appId,applicationName:value.applicationName,source:value.source,moduleSource:value.moduleSource,modules,...(runtimeContract?{runtimeContract}:{}),...(routeGovernance?{routeGovernance}:{})};
  if(value.requirements===undefined)return {...basic,requirements:null};
  const r=value.requirements;
  if(!object(r)||Object.keys(r).some(k=>!["schemaVersion","hosting","dataPlane","firebaseWebConfigKeys","firestoreCollections","accessModes","rulesSource","runtimeBinding","dataAuthorization","conditionalResources","notEvidencedResources"].includes(k))||

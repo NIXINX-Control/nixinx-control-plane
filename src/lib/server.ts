@@ -28,6 +28,8 @@ export async function staffIdentity(req:NextRequest):Promise<{uid:string;role:Ni
   console.warn("nixinx_staff_auth_denied",JSON.stringify({reason:"TOKEN_VERIFICATION_FAILED",code}));
   throw new ApiError(401,"Invalid session");
  });
+ // Reserved Governance Core technical identities are never staff.
+ if(token.uid.startsWith("nxgov_")||token.nxGovernanceVersion!==undefined)throw new ApiError(403,"NIXINX administrator required");
  const role=resolveStaffRole(token.uid,process.env.NIXINX_ADMIN_UIDS,process.env.NIXINX_SUPERADMIN_UIDS);
  if(!role){
   console.warn("nixinx_staff_auth_denied",JSON.stringify({reason:"UID_NOT_ALLOWLISTED"}));

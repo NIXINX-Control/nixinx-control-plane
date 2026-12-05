@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "feat/route-governance-core-20261205": false
+    }
+  }
+}
